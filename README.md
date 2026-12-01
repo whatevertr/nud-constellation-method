@@ -21,15 +21,6 @@ Install the **`nud-install-constellation-method`** skill on your agent and ask: 
 
 *The skills and templates are written in Brazilian Portuguese; the agent installing them can talk with you in your language.*
 
-A thinker's profile card in the dashboard that comes with it, with the example data ([the other views](era-4-scripts-and-interface/)):
-
-> 🚧 **Work in progress:** the dashboard is being built in public and changes often, so what you see here may differ from the latest version.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/ficha_anotada_en_noite.png">
-  <img alt="The thinker's profile card in the dashboard, annotated: who it is, where you left off, achievements, what it knows and uses, and its configuration in sight" src="assets/ficha_anotada_en_dia.png">
-</picture>
-
 ## What it is
 
 It is a way to organize context so AI can help me manage my life. I started simple: markdown files inside projects in the provider's interface, which the instance read at the start of each job. I documented it here as it scaled. Today I have a system I designed to be model-agnostic, I've run it on the platforms I've tested (Claude Code, Hermes, Codex), and I manage my whole life from three agent functions: thinker, manager and worker. This is how I use it and it works for me; if you try it somewhere else, I'd genuinely like to hear how it went. It's transforming my life. It gives me more autonomy and capacity to create, and it made me a healthier person.
