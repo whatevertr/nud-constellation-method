@@ -8,7 +8,7 @@
 - **Nothing changes for an existing install.** With no `app/painel.json` and no `painel.json` in any galaxy, the panel looks and behaves exactly as v0.7 (pixel-identical, see *Verification*).
 - **Themes:** the CSS left `painel.html` and became the default theme (`app/temas/default/`). An optional `app/painel.json` lists which stylesheets to load, Angular-style (`"styles"`).
 - **Design tokens:** ~300 hard-coded values (spacing, radius, font size, shadows, borders, layout) now come from CSS custom properties. A theme changes a value instead of overriding a rule (e.g. `--elevation-card: none` removes the clay relief from cards).
-- **Galaxy menus:** each galaxy may add its own menu items through an optional `painel.json` at its root. The app only renders them; the content (an external URL or a local HTML page of the galaxy) belongs to the galaxy.
+- **Galaxy menus:** each galaxy may add its own menu items through an optional `painel.json` at its root. The app only renders them; the content (an external URL or a local HTML page of the galaxy) belongs to the galaxy. A **local** page inherits the active cosmos theme (and follows day/night); an **external** page gets nothing from the app. Nothing the page does reaches the app.
 - **`--dev` mode:** live reload on save + DevTools on F12, for whoever edits the panel.
 - `leitor.py`, the hooks and every galaxy tool are untouched.
 
@@ -85,10 +85,15 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 - **Read by `painel.py`, not by `leitor.py`** (`menus_da_galaxy()`), and attached to each galaxy as `menus` + `menus_avisos` in `dados()`.
 - **Invalid items are skipped, never fatal**; the sidebar shows `⚠ painel.json: N item(s) ignored` with the reasons in the tooltip.
 - **Rendering:** items appear under missions / pendências / fichas of their galaxy. A click sets `view = "extra:<id>"` and shows the page in an `<iframe>` inside a new `<section id="view-extra">` (styled in `temas/default/painel.css`). If the item disappears from the config, the view falls back to missions.
-- **Styling is the page's own business.** The panel does not push its theme into the frame: an external page keeps its look, a local page brings its own CSS.
+- **Styling: local pages inherit, external pages are on their own.**
+  - **External page** (`src` is `http(s)://…`): nothing from the app reaches it; it is responsible for its own look.
+  - **Local page** (`src` is an `.html` of the galaxy): when the page server delivers an `.html` from the menu folder, it inserts right after `<head>` the **active theme's stylesheets** (the same list the window uses: `styles` or the default), served read-only from `/_app/…`, plus a tiny script that applies `?modo=day|night` and listens for `{cosmos: "modo", modo}` messages. The app sends that message when ☾/☀ is clicked. The page's own CSS comes after the injected links, so it can override; it can also reuse the cosmos classes (`.filtro`, `.chip`, `.selo`, `.caixa`…) and tokens (`var(--spacing-2)`, `var(--font-body2)`…).
+  - **No leak to the app, without class prefixes:** the frame is a separate document (its stylesheets cannot style the parent, not even with `:root` or `!important`), and it runs on a different origin (page server port ≠ pywebview port), so the page script cannot read or change the app DOM (`SecurityError`). Inheritance is a one-way copy; the only channel back is `postMessage`, and the app listens to nothing from the frame.
 - **Local pages and the page server.** A `file://` iframe is blocked by WebView2, and handing the HTML over the bridge (`srcdoc`) breaks relative assets (both tested). So `painel.py` starts a small **read-only** `http.server` on `127.0.0.1`, random port:
   - only when at least one galaxy has a local page, and only in window mode (never with `--json`);
-  - `GET /<galaxy>/<menu id>/<file>` serves files **only from the folder of that menu's page** (no access to logs, diaries, other folders or `app/`); everything else is 404;
+  - `GET /<galaxy>/<menu id>/<file>` serves files **only from the folder of that menu's page** (no access to logs, diaries, other folders or `app/`);
+  - `GET /_app/<file>` serves **only style files** of the app (`.css`, fonts, images) so local pages can load the theme; `.py`, `.json`, `.html` and anything outside `app/` → 404;
+  - everything else is 404;
   - `Cache-Control: no-store`, so edits show up on reload.
 
 ### 5. Verification
@@ -99,7 +104,9 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 - **`styles` reader:** list, single string, path escaping `app/` (`../painel.py`), missing file, empty list, missing key, broken JSON.
 - **Menus:** bad id, missing label/src, `src` outside the galaxy, `src` not HTML, duplicated id, non-object item → each skipped with its warning; the valid ones still render.
 - **Page server:** page, CSS and JS of the menu folder → 200; `../` traversal (plain and `%2F`-encoded), another menu's id, an unknown id, the galaxy `painel.json`, `app/painel.py` → 404.
-- **Live:** both menus tested in the window (an external URL and a local page with separate CSS and JS).
+- **Theme server route:** `/_app/temas/...css` → 200; `/_app/painel.py`, `/_app/painel.json`, `/_app/painel.html`, `../` traversal → 404.
+- **Live:** both menus tested in the window (an external URL and a local page with separate CSS and JS). The local page showed the cosmos theme with no CSS of its own for background/font/colors, followed ☾/☀ in both directions, and the active custom theme (`styles`) reached it too.
+- **Leak test (live):** the local page redefined `--violet` and `.filtro.ativo` in red and its script tried `window.parent.document.querySelector("nav").style.background = "red"`. Result: red inside the page only; the app sidebar unchanged; the script got `SecurityError`.
 
 ### 6. Findings in v0.7 (not changed in this PR)
 1. **Shadows that never apply.** Three `box-shadow` rules are always overridden by later blocks with `!important`: the floating card body of v0.3–v0.5 (`0 14px 28px rgba(0,0,0,.35)`) and the two v0.6.2 "monolith" shadows (`.pj[open]`, `.pj[open] .corpo`), superseded by v0.7. They were kept as they are.
@@ -119,3 +126,5 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 | `d9e1c1c` | design tokens in the CSS (pixel-identical) |
 | `6ead92f` | CSS out of `painel.html` into `temas/default`; `styles` as a list |
 | `0fe0a61` | galaxy menus and the local page server |
+| `7b3217f` | this changelog |
+| *(next)* | local pages inherit the cosmos theme (`/_app/` route, day/night), leak test |

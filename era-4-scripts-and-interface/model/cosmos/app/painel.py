@@ -137,13 +137,49 @@ def menu_para_tela(galaxy, m):
     if "local" in m:
         url = (f"http://127.0.0.1:{PAGINAS['porta']}/{os.path.basename(galaxy)}/{m['id']}/{os.path.basename(m['local'])}"
                if PAGINAS["porta"] else None)
-    return {"id": m["id"], "label": m["label"], "icon": m["icon"], "tooltip": m["tooltip"], "url": url}
+    return {"id": m["id"], "label": m["label"], "icon": m["icon"], "tooltip": m["tooltip"], "url": url, "local": "local" in m}
+
+
+# A página LOCAL da galaxy herda o estilo do cosmos: ao entregar um .html dela, o servidor põe no topo do <head>
+# os CSS do tema ativo (os mesmos da janela, servidos por /_app/...) e um script que acompanha o dia/noite da janela.
+# O CSS da própria página vem depois, então ela pode ajustar por cima. Link externo (http) não recebe nada disso.
+ESTILO_EXT = (".css", ".woff", ".woff2", ".ttf", ".otf", ".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif")
+SCRIPT_MODO = (
+    "<script>(function(){var d=document.documentElement,"
+    "m=new URLSearchParams(location.search).get('modo');if(m)d.dataset.theme=m;"
+    "addEventListener('message',function(e){if(e.data&&e.data.cosmos==='modo')d.dataset.theme=e.data.modo;});})();</script>")
+
+
+def com_estilo_do_cosmos(corpo):
+    """O .html local com os <link> do tema ativo e o script de dia/noite logo depois do <head> (ou no começo)."""
+    lista = estilos() or ["temas/default/index.css"]
+    links = "".join(f'<link rel="stylesheet" href="/_app/{urllib.parse.quote(s)}">' for s in lista)
+    texto = corpo.decode("utf-8", errors="replace")
+    m = re.search(r"<head[^>]*>", texto, re.I)
+    pos = m.end() if m else 0
+    return (texto[:pos] + SCRIPT_MODO + links + texto[pos:]).encode("utf-8")
 
 
 class Paginas(http.server.BaseHTTPRequestHandler):
-    """GET /<galaxy>/<id do menu>/<arquivo>: só arquivos da pasta onde mora a página daquele menu. Mais nada."""
+    """GET /<galaxy>/<id do menu>/<arquivo>: só arquivos da pasta onde mora a página daquele menu.
+    GET /_app/<arquivo>: só arquivos de estilo da app (css, fontes, imagens), pro tema chegar na página local. Mais nada."""
+    def enviar(self, alvo, corpo):
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(alvo)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
     def do_GET(self):
-        partes = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip("/").split("/", 2)
+        caminho = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip("/")
+        if caminho.startswith("_app/"):
+            alvo = os.path.abspath(os.path.join(AQUI, caminho[len("_app/"):]))
+            if not (dentro_de(AQUI, alvo) and alvo.lower().endswith(ESTILO_EXT) and os.path.isfile(alvo)):
+                return self.send_error(404)
+            with open(alvo, "rb") as f:
+                return self.enviar(alvo, f.read())
+        partes = caminho.split("/", 2)
         if len(partes) < 3 or not partes[0].startswith("galaxy_"):
             return self.send_error(404)
         galaxy = os.path.join(RAIZ, partes[0])
@@ -158,12 +194,9 @@ class Paginas(http.server.BaseHTTPRequestHandler):
             return self.send_error(404)
         with open(alvo, "rb") as f:
             corpo = f.read()
-        self.send_response(200)
-        self.send_header("Content-Type", mimetypes.guess_type(alvo)[0] or "application/octet-stream")
-        self.send_header("Content-Length", str(len(corpo)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(corpo)
+        if alvo.lower().endswith((".html", ".htm")):
+            corpo = com_estilo_do_cosmos(corpo)
+        self.enviar(alvo, corpo)
 
     def log_message(self, *args):
         pass

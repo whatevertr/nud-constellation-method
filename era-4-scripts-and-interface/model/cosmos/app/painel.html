@@ -165,16 +165,25 @@ function desenhar(){
 // v0.8: mostra a página do menu da galaxy no quadro (só troca o endereço quando muda, pra não recarregar à toa)
 function desenharExtra(m){
   const quadro = document.getElementById("extra"), vazio = document.getElementById("extra-vazio");
-  if (!m){ if (quadro.getAttribute("src")) quadro.removeAttribute("src"); return; }
+  if (!m){ if (quadro.getAttribute("src")){ quadro.removeAttribute("src"); delete quadro.dataset.base; } return; }
   if (!m.url){
     quadro.hidden = true; vazio.hidden = false;
     vazio.textContent = "esta página só abre na janela do painel (o mini-servidor das galaxies não roda fora dela).";
     return;
   }
   quadro.hidden = false; vazio.hidden = true;
-  if (quadro.getAttribute("src") !== m.url) quadro.setAttribute("src", m.url);
+  // página local: abre no mesmo modo (dia/noite) da janela; link externo vai como está
+  const src = m.local ? m.url + "?modo=" + document.documentElement.dataset.theme : m.url;
+  if (quadro.dataset.base !== m.url){ quadro.dataset.base = m.url; quadro.setAttribute("src", src); }
+  quadro.dataset.local = m.local ? "1" : "";
   quadro.title = m.label;
 }
+// v0.8: o ☾/☀ também avisa a página local da galaxy (ela herda o tema do cosmos); link externo não recebe nada
+document.getElementById("tema").addEventListener("click", () => setTimeout(() => {   // depois do clique do ☾/☀ trocar o modo
+  const quadro = document.getElementById("extra");
+  if (quadro.dataset.local && quadro.contentWindow)
+    quadro.contentWindow.postMessage({cosmos: "modo", modo: document.documentElement.dataset.theme}, "*");
+}));
 
 const tempo = n => n == null ? "—" : n < 1 ? "hoje" : n === 1 ? "1 dia" : n + " dias";
 
