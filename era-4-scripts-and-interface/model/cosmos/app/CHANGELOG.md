@@ -159,3 +159,4 @@ const result = await cosmos.api("salvar_nota", {texto: "hello"});   // rejects w
 | `0fe0a61` | galaxy menus and the local page server |
 | `7b3217f` | this changelog |
 | `fe1f441` | local pages inherit the cosmos theme (`/_app/` route, day/night), leak test |
+| `6ffc728` | galaxy API bridge (`cosmos.api`), session token; `--dev` ignores `.json` in page folders |
