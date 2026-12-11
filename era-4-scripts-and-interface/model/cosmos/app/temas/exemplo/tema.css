@@ -2,10 +2,13 @@
 
    COMO USAR
    1. Copie esta pasta (ex.: temas\exemplo -> temas\meu-tema).
-   2. No app\painel.json, aponte o "styles" pro tema.css da cópia:
-        { "styles": "temas/meu-tema/tema.css" }
-   3. Mude só o que quiser. O que você não mudar continua igual ao tema padrão (o de dentro do painel.html).
-   Sem painel.json, ou sem "styles", o painel usa o tema padrão.
+   2. No app\painel.json, liste no "styles" o que carregar, NA ORDEM. Com "styles", entra só o que está na lista:
+        { "styles": ["temas/default/index.css", "temas/meu-tema/tema.css"] }   ← herda o padrão e muda por cima
+        { "styles": ["temas/default/tokens.css", "temas/meu-tema/tema.css"] }  ← só as variáveis do padrão; as regras são suas
+        { "styles": "temas/meu-tema/tema.css" }                                ← nada do padrão (o tema tem que trazer tudo)
+   3. Mude só o que quiser. Os tokens de forma (spacing, radius, font, elevation, inset...) estão em temas\default\tokens.css:
+      ex.: :root, html[data-theme="night"]{ --elevation-card: none; } tira o relevo dos cards sem anular regra nenhuma.
+   Sem painel.json, ou sem "styles", o painel usa o tema padrão (temas\default\index.css).
 
    O ARQUIVO DE ENTRADA PODE IMPORTAR OUTROS (caminho relativo a esta pasta):
         @import "cores.css";
@@ -16,7 +19,7 @@
    O painel tem os dois: o dia usa :root, a noite usa html[data-theme="night"] (o botão ☾/☀ troca).
    Mude os dois blocos, senão o tema só aparece num deles.
 
-   Os valores abaixo são uma CÓPIA das variáveis do tema padrão (painel.html, v0.7 · 17/10/2026), pra servir
+   Os valores abaixo são uma CÓPIA das variáveis de cor do tema padrão (temas\default\tokens.css, v0.8), pra servir
    de ponto de partida. Este arquivo, como está, não muda nada na tela. */
 
 /* ===== dia ===== */

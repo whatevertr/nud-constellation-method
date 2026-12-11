@@ -1,6 +1,8 @@
 """
 painel.py · o app da Era 4: o painel do cosmos.
 v0.7.0 · 17/10/2026 (versão pública: acha a raiz sozinho; cada galaxy é lida pelo leitor dela) · tars (Claude), o thinker do NUD.
+v0.8.0 · 11/12/2026 (--dev: inspetor e recarga sozinha ao salvar; app\\painel.json com "styles" (um .css ou uma lista, na ordem);
+         o CSS saiu do painel.html para temas\\default, com tokens de forma) · thinker_milena (Claude), com o Jack.
 
 Abre o painel.html numa janela e entrega os dados lidos dos logs de todas as galaxies. Só lê.
 Mora em <cosmos>\\app\\ : a raiz é a pasta de cima, e toda pasta galaxy_* dela entra no painel.
@@ -53,7 +55,7 @@ def ler_tudo():
 
 def config_app():
     """O app\\painel.json (opcional). Sem ele, ou com erro de leitura, volta {} e o painel fica como sempre.
-    Chaves conhecidas: "styles" (o caminho, relativo à app, do .css de entrada do tema; ele importa o resto)."""
+    Chaves conhecidas: "styles" (um caminho ou uma lista de caminhos .css, relativos à app, carregados nessa ordem)."""
     try:
         with open(os.path.join(AQUI, "painel.json"), encoding="utf-8") as f:
             cfg = json.load(f)
@@ -62,15 +64,20 @@ def config_app():
     return cfg if isinstance(cfg, dict) else {}
 
 
-def estilo():
-    """O "styles" do painel.json, validado: um .css que existe dentro da app. Qualquer outra coisa → "" (tema padrão)."""
+def estilos():
+    """O "styles" do painel.json: um caminho ou uma lista, validados (cada um, um .css que existe dentro da app).
+    Com "styles", carrega SÓ o que está nele, na ordem (pra herdar o padrão, liste "temas/default/index.css" primeiro).
+    Sem "styles", ou sem nenhum caminho válido → [] e o painel usa o tema padrão, temas/default/index.css."""
     s = config_app().get("styles")
-    if not isinstance(s, str) or not s.lower().endswith(".css"):
-        return ""
-    alvo = os.path.abspath(os.path.join(AQUI, s))
-    if not (os.path.normcase(alvo).startswith(os.path.normcase(AQUI) + os.sep) and os.path.isfile(alvo)):
-        return ""
-    return os.path.relpath(alvo, AQUI).replace("\\", "/")
+    lista = [s] if isinstance(s, str) else s if isinstance(s, list) else []
+    ok = []
+    for item in lista:
+        if not isinstance(item, str) or not item.lower().endswith(".css"):
+            continue
+        alvo = os.path.abspath(os.path.join(AQUI, item))
+        if os.path.normcase(alvo).startswith(os.path.normcase(AQUI) + os.sep) and os.path.isfile(alvo):
+            ok.append(os.path.relpath(alvo, AQUI).replace("\\", "/"))
+    return ok
 
 
 def dentro_da_raiz(alvo):
@@ -100,9 +107,9 @@ class Api:
                 return f"data:{tipos[ext]};base64," + base64.b64encode(f.read()).decode()
         return ""
 
-    def estilo(self):
-        """O CSS do tema escolhido no app\\painel.json ("" = o tema padrão, o de dentro do painel.html)."""
-        return estilo()
+    def estilos(self):
+        """Os CSS do tema escolhido no app\\painel.json ([] = o tema padrão, temas/default/index.css)."""
+        return estilos()
 
     def dados(self):
         try:
