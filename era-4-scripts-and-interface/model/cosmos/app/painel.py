@@ -23,6 +23,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import sys
 import threading
 import urllib.parse
@@ -59,7 +60,7 @@ def ler_tudo():
         if any("local" in m for m in menus):
             subir_paginas()
         out[-1]["menus"] = [menu_para_tela(g, m) for m in menus]
-        out[-1]["menus_avisos"] = avisos
+        out[-1]["menus_avisos"] = avisos + ([a] if (a := api_da_galaxy(g)[1]) else [])
     return {"raiz": RAIZ, "galaxies": out}
 
 
@@ -127,7 +128,7 @@ def menus_da_galaxy(galaxy):
     return menus, avisos
 
 
-PAGINAS = {"servidor": None, "porta": None}
+PAGINAS = {"servidor": None, "porta": None, "token": None}
 _trava_paginas = threading.Lock()
 
 
@@ -150,14 +151,54 @@ SCRIPT_MODO = (
     "addEventListener('message',function(e){if(e.data&&e.data.cosmos==='modo')d.dataset.theme=e.data.modo;});})();</script>")
 
 
-def com_estilo_do_cosmos(corpo):
-    """O .html local com os <link> do tema ativo e o script de dia/noite logo depois do <head> (ou no começo)."""
+def com_estilo_do_cosmos(corpo, galaxy_nome="", menu_id=""):
+    """O .html local com os <link> do tema ativo, o script de dia/noite e (v0.8) o cosmos.api, logo depois do <head>."""
     lista = estilos() or ["temas/default/index.css"]
     links = "".join(f'<link rel="stylesheet" href="/_app/{urllib.parse.quote(s)}">' for s in lista)
+    base = f"/{urllib.parse.quote(galaxy_nome)}/{urllib.parse.quote(menu_id)}/api/"
+    api = ("<script>window.cosmos={api:function(nome,dados){return fetch(" + json.dumps(base) + "+encodeURIComponent(nome),"
+           "{method:'POST',headers:{'Content-Type':'application/json','X-Cosmos-Token':" + json.dumps(PAGINAS["token"] or "") + "},"
+           "body:JSON.stringify(dados===undefined?null:dados)}).then(function(r){return r.json().then(function(j){"
+           "if(!j.ok)throw new Error(j.error||('erro '+r.status));return j.result;});});}};</script>")
     texto = corpo.decode("utf-8", errors="replace")
     m = re.search(r"<head[^>]*>", texto, re.I)
     pos = m.end() if m else 0
-    return (texto[:pos] + SCRIPT_MODO + links + texto[pos:]).encode("utf-8")
+    return (texto[:pos] + SCRIPT_MODO + api + links + texto[pos:]).encode("utf-8")
+
+
+# ===== v0.8 · a ponte api da galaxy =====
+# No painel.json da galaxy, "api": um .py DA GALAXY que declara PANEL_API = {"nome": função}. Cada função recebe
+# os dados (JSON) que a página mandou e devolve algo que vire JSON. A página chama: await cosmos.api("nome", dados).
+# Só a página local de um menu daquela galaxy chega aqui, e só com a senha da sessão (X-Cosmos-Token), do mesmo
+# servidor (Origin) e em JSON: um site aberto no navegador não consegue mandar gravar nada. O módulo é recarregado
+# quando o arquivo muda. Escrever no log continua sendo só pelo registrar.py da galaxy.
+_apis = {}
+API_MAX = 10 * 1024 * 1024   # tamanho máximo do pedido
+
+
+def api_da_galaxy(galaxy):
+    """(o dicionário PANEL_API da galaxy, aviso). Sem "api" no painel.json → (None, "")."""
+    rel = config_galaxy(galaxy).get("api")
+    if rel is None:
+        return None, ""
+    if not isinstance(rel, str):
+        return None, '"api" tem que ser o caminho de um .py da galaxy'
+    alvo = os.path.abspath(os.path.join(galaxy, rel))
+    if not (dentro_de(galaxy, alvo) and alvo.lower().endswith(".py") and os.path.isfile(alvo)):
+        return None, f'api: não é um .py que existe dentro da galaxy ({rel})'
+    marca = os.path.getmtime(alvo)
+    if _apis.get(alvo, (None, None))[0] != marca:
+        try:
+            spec = importlib.util.spec_from_file_location("painel_api_" + os.path.basename(galaxy), alvo)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        except Exception as erro:
+            return None, f"api: o {rel} não carregou ({type(erro).__name__}: {erro})"
+        tabela = getattr(mod, "PANEL_API", None)
+        if not isinstance(tabela, dict):
+            return None, f"api: o {rel} não tem PANEL_API (um dicionário nome → função)"
+        _apis[alvo] = (marca, {k: f for k, f in tabela.items() if isinstance(k, str) and callable(f)})
+    return _apis[alvo][1], ""
 
 
 class Paginas(http.server.BaseHTTPRequestHandler):
@@ -195,8 +236,50 @@ class Paginas(http.server.BaseHTTPRequestHandler):
         with open(alvo, "rb") as f:
             corpo = f.read()
         if alvo.lower().endswith((".html", ".htm")):
-            corpo = com_estilo_do_cosmos(corpo)
+            corpo = com_estilo_do_cosmos(corpo, partes[0], partes[1])
         self.enviar(alvo, corpo)
+
+    def responder(self, codigo, carga):
+        corpo = json.dumps(carga, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def do_POST(self):
+        """POST /<galaxy>/<id do menu local>/api/<nome>: chama PANEL_API[nome](dados) da galaxy. Resposta {ok, result|error}."""
+        partes = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip("/").split("/")
+        if len(partes) != 4 or partes[2] != "api" or not partes[0].startswith("galaxy_"):
+            return self.responder(404, {"ok": False, "error": "não existe"})
+        if not (PAGINAS["token"] and secrets.compare_digest(self.headers.get("X-Cosmos-Token", ""), PAGINAS["token"])):
+            return self.responder(403, {"ok": False, "error": "sem a senha da sessão"})
+        origem = self.headers.get("Origin")
+        if origem and origem != f"http://127.0.0.1:{PAGINAS['porta']}":
+            return self.responder(403, {"ok": False, "error": "origem não permitida"})
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.responder(415, {"ok": False, "error": "mande JSON"})
+        galaxy = os.path.join(RAIZ, partes[0])
+        if not (os.path.isdir(galaxy) and any(m["id"] == partes[1] and "local" in m for m in menus_da_galaxy(galaxy)[0])):
+            return self.responder(404, {"ok": False, "error": "menu local não existe"})
+        tabela, aviso = api_da_galaxy(galaxy)
+        if tabela is None:
+            return self.responder(404, {"ok": False, "error": aviso or "esta galaxy não tem api"})
+        funcao = tabela.get(partes[3])
+        if not funcao:
+            return self.responder(404, {"ok": False, "error": f"a api não tem '{partes[3]}'"})
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if tamanho > API_MAX:
+            return self.responder(413, {"ok": False, "error": "pedido grande demais"})
+        try:
+            dados = json.loads(self.rfile.read(tamanho) or b"null")
+        except ValueError:
+            return self.responder(400, {"ok": False, "error": "JSON inválido"})
+        try:
+            return self.responder(200, {"ok": True, "result": funcao(dados)})
+        except Exception as erro:   # o erro da função vira resposta; o painel não cai
+            return self.responder(500, {"ok": False, "error": f"{type(erro).__name__}: {erro}"})
 
     def log_message(self, *args):
         pass
@@ -209,6 +292,7 @@ def subir_paginas():
     with _trava_paginas:
         if PAGINAS["servidor"]:
             return
+        PAGINAS["token"] = secrets.token_urlsafe(24)   # a senha desta sessão (só a página local recebe)
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Paginas)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         PAGINAS["servidor"], PAGINAS["porta"] = srv, srv.server_port
@@ -339,14 +423,18 @@ if __name__ == "__main__":
                 p = os.path.join(g, "painel.json")
                 if os.path.isfile(p):
                     marcas[p] = os.path.getmtime(p)
-            for raiz, _, nomes in (x for pasta in pastas() for x in os.walk(pasta)):
-                for n in nomes:
-                    if n.lower().endswith((".html", ".css", ".js", ".json")):
-                        p = os.path.join(raiz, n)
-                        try:
-                            marcas[p] = os.path.getmtime(p)
-                        except OSError:
-                            pass
+            for pasta in pastas():
+                # na app, .json conta (o painel.json); na pasta de uma página da galaxy, NÃO: lá o .json costuma ser
+                # dado que a própria página grava pela api, e recarregar a cada gravação faria a janela piscar
+                tipos = (".html", ".css", ".js", ".json") if pasta == AQUI else (".html", ".css", ".js")
+                for raiz, _, nomes in os.walk(pasta):
+                    for n in nomes:
+                        if n.lower().endswith(tipos):
+                            p = os.path.join(raiz, n)
+                            try:
+                                marcas[p] = os.path.getmtime(p)
+                            except OSError:
+                                pass
             return marcas
         antes = fotografia()
         while True:

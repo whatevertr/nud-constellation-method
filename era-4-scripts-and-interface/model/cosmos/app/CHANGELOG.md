@@ -8,7 +8,7 @@
 - **Nothing changes for an existing install.** With no `app/painel.json` and no `painel.json` in any galaxy, the panel looks and behaves exactly as v0.7 (pixel-identical, see *Verification*).
 - **Themes:** the CSS left `painel.html` and became the default theme (`app/temas/default/`). An optional `app/painel.json` lists which stylesheets to load, Angular-style (`"styles"`).
 - **Design tokens:** ~300 hard-coded values (spacing, radius, font size, shadows, borders, layout) now come from CSS custom properties. A theme changes a value instead of overriding a rule (e.g. `--elevation-card: none` removes the clay relief from cards).
-- **Galaxy menus:** each galaxy may add its own menu items through an optional `painel.json` at its root. The app only renders them; the content (an external URL or a local HTML page of the galaxy) belongs to the galaxy. A **local** page inherits the active cosmos theme (and follows day/night); an **external** page gets nothing from the app. Nothing the page does reaches the app.
+- **Galaxy menus:** each galaxy may add its own menu items through an optional `painel.json` at its root. The app only renders them; the content (an external URL or a local HTML page of the galaxy) belongs to the galaxy. A **local** page inherits the active cosmos theme (and follows day/night) and can call the galaxy's own Python through an **API bridge** (`cosmos.api(name, data)`); an **external** page gets nothing from the app. Nothing the page does reaches the app.
 - **`--dev` mode:** live reload on save + DevTools on F12, for whoever edits the panel.
 - `leitor.py`, the hooks and every galaxy tool are untouched.
 
@@ -19,7 +19,7 @@
 "<python>" "<cosmos>\app\painel.py" --dev
 ```
 - Opens the window with `debug=True`; DevTools open on **F12** only (`webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False`).
-- A background thread polls (every 0.5 s) the modification time of every `.html/.css/.js/.json` under `app/`, plus each galaxy's `painel.json` and the folders of its local menu pages, and calls `location.reload()` on change.
+- A background thread polls (every 0.5 s) the modification time of every `.html/.css/.js/.json` under `app/`, each galaxy's `painel.json`, and the `.html/.css/.js` (not `.json`) in the folders of its local menu pages, and calls `location.reload()` on change. `.json` is ignored in page folders on purpose: it is usually data the page saves through the API, and reloading on every save made the window blink.
 - The window title gets ` (dev)`. Without `--dev`, none of this runs.
 - Note: changes to `painel.py` itself still require reopening the window.
 
@@ -96,6 +96,36 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
   - everything else is 404;
   - `Cache-Control: no-store`, so edits show up on reload.
 
+### 4b. Galaxy API bridge (`<galaxy>/painel.json` → `"api"`)
+Lets a **local** menu page read and write the galaxy's own data, with the galaxy's own Python, without a server of its own. Change limited to `painel.py`; nothing in `painel.html`.
+
+**Galaxy side:**
+```json
+{ "menus": [ ... ], "api": "tools/painel_api.py" }
+```
+```python
+# tools/painel_api.py (a file OF THE GALAXY)
+def salvar_nota(dados): ...           # receives the JSON the page sent, returns anything JSON-serializable
+PANEL_API = {"salvar_nota": salvar_nota, "ler_notas": ler_notas}   # only these names can be called
+```
+**Page side** (`cosmos.api` is injected by the page server together with the theme):
+```js
+const result = await cosmos.api("salvar_nota", {texto: "hello"});   // rejects with Error(message) on failure
+```
+**How it works:**
+- `POST /<galaxy>/<local menu id>/api/<name>` on the page server, JSON in, `{"ok": true, "result": …}` or `{"ok": false, "error": "…"}` out.
+- `"api"` must be a `.py` that exists **inside the galaxy**; it is loaded with `importlib` and **reloaded when the file changes** (mtime), so editing it needs no restart. A missing or broken API shows up in the sidebar warning, like a bad menu item.
+- Only names in `PANEL_API` that are callables can be called. An exception inside the function becomes a `500` with `Type: message`; the panel never crashes.
+- The function runs inside the panel process, on a `ThreadingHTTPServer` thread: concurrent calls are possible (the example uses a lock when writing). Galaxy code is trusted the same way `leitor.py` already is.
+
+**Security (the server is on `127.0.0.1`, so a website open in the user's browser could try to POST to it):**
+- a **per-session random token** (`secrets.token_urlsafe(24)`, created when the server starts) is injected only into local pages and must come in the `X-Cosmos-Token` header (constant-time compare). A foreign site cannot read it (no CORS headers are ever sent), and the custom header forces a CORS preflight that the server does not answer;
+- `Origin`, when present, must be the page server's own origin;
+- `Content-Type` must be `application/json`; request body capped at 10 MB;
+- the menu id must be a **local** menu of that galaxy (external menus cannot reach the API); `GET` on the API path is 404.
+
+**Example in the reference galaxy** (`galaxy_milena/tools/painel_api.py`): `contar_tarefas` (read-only: open tasks per mission from the logs), `salvar_nota` / `ler_notas` (write/read a `notas.json` next to the test page, readable outside the panel). Writing to `log.jsonl` stays exclusive to the galaxy's `registrar.py`.
+
 ### 5. Verification
 - **Pixel proof** for every CSS change: 12 screenshots (3 views × day/night × all `<details>` closed/open) rendered by headless Edge from `painel.html` with the real data injected through `window.DADOS_PREVIA`, compared pixel by pixel with PIL.
   - Two runs with no change: 0 different pixels (the method is stable).
@@ -106,6 +136,7 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 - **Page server:** page, CSS and JS of the menu folder → 200; `../` traversal (plain and `%2F`-encoded), another menu's id, an unknown id, the galaxy `painel.json`, `app/painel.py` → 404.
 - **Theme server route:** `/_app/temas/...css` → 200; `/_app/painel.py`, `/_app/painel.json`, `/_app/painel.html`, `../` traversal → 404.
 - **Live:** both menus tested in the window (an external URL and a local page with separate CSS and JS). The local page showed the cosmos theme with no CSS of its own for background/font/colors, followed ☾/☀ in both directions, and the active custom theme (`styles`) reached it too.
+- **API bridge** (automated, real HTTP): read → 200 with the counts; write → 200 and `notas.json` created; read back → 200 with the note; function error (empty note) → 500 with the message; **no token / wrong token → 403**; **foreign `Origin` → 403**; non-JSON → 415; broken JSON → 400; name not in `PANEL_API` → 404; through the external menu or an unknown menu → 404; `GET` → 404. Live: counts and notes from the page; a saved note shows up in the list and in the file.
 - **Leak test (live):** the local page redefined `--violet` and `.filtro.ativo` in red and its script tried `window.parent.document.querySelector("nav").style.background = "red"`. Result: red inside the page only; the app sidebar unchanged; the script got `SecurityError`.
 
 ### 6. Findings in v0.7 (not changed in this PR)
@@ -114,8 +145,8 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 3. **`registrar.py` on Windows:** the line is written correctly, but the final `print("REGISTRADO: …")` raises `UnicodeEncodeError` (cp1252 console) when the text has characters such as `↗`, so any warning printed after it is lost. Same fix as the guard: `sys.stdout.reconfigure(encoding="utf-8")`.
 4. **pywebview runs in private mode by default**, so `localStorage` (last tab, day/night) is wiped when the window closes.
 
-### 7. Next (not in this PR yet)
-- **Galaxy API bridge:** an optional `"api"` key in the galaxy `painel.json` pointing to a Python file of the galaxy that declares `PANEL_API = {name: function}`. The page server would accept `POST /<galaxy>/<menu id>/api/<name>` (JSON in, JSON out), protected by a per-session random token given only to the menu page, so the galaxy page can read and write its own data without a server of its own. Change limited to `painel.py`.
+### 7. Next
+- Decide with the reviewer whether the API bridge, the menus and the themes should be documented in `INSTALAR.md` / `INSTALL.md` too.
 
 ### Commits
 | Commit | |
