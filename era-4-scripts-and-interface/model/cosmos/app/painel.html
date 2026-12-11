@@ -556,6 +556,13 @@ async function carregar(){
   desenhar();
 }
 window.addEventListener("pywebviewready", carregar);
+// o tema do app\painel.json ("styles"): um <link> depois do <style> padrão, então ele vence; sem tema, nada muda
+window.addEventListener("pywebviewready", async () => {
+  const href = await window.pywebview.api.estilo();
+  if (!href) return;
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.id = "estilo-painel"; l.href = href;
+  document.head.appendChild(l);
+});
 document.getElementById("atualizar").onclick = carregar;
 function astro(){ const b = document.getElementById("tema"), dia = document.documentElement.dataset.theme==="day";
   b.textContent = dia ? "☀" : "☾"; b.title = dia ? "trocar pra noite" : "trocar pro dia"; }

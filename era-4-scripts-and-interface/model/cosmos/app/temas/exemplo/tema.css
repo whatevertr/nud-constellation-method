@@ -1,0 +1,57 @@
+/* temas/exemplo/tema.css · um tema de exemplo pro painel do cosmos.
+
+   COMO USAR
+   1. Copie esta pasta (ex.: temas\exemplo -> temas\meu-tema).
+   2. No app\painel.json, aponte o "styles" pro tema.css da cópia:
+        { "styles": "temas/meu-tema/tema.css" }
+   3. Mude só o que quiser. O que você não mudar continua igual ao tema padrão (o de dentro do painel.html).
+   Sem painel.json, ou sem "styles", o painel usa o tema padrão.
+
+   O ARQUIVO DE ENTRADA PODE IMPORTAR OUTROS (caminho relativo a esta pasta):
+        @import "cores.css";
+        @import "fontes.css";
+   O @import tem que vir no topo do arquivo, antes de qualquer regra.
+
+   DIA E NOITE
+   O painel tem os dois: o dia usa :root, a noite usa html[data-theme="night"] (o botão ☾/☀ troca).
+   Mude os dois blocos, senão o tema só aparece num deles.
+
+   Os valores abaixo são uma CÓPIA das variáveis do tema padrão (painel.html, v0.7 · 17/10/2026), pra servir
+   de ponto de partida. Este arquivo, como está, não muda nada na tela. */
+
+/* ===== dia ===== */
+:root{
+  --paper:#e7dcd0;      /* fundo da página */
+  --card:#f4ebe2;       /* fundo dos cards e caixas */
+  --ink:#191128;        /* títulos e texto forte */
+  --body:#423b55;       /* texto corrido */
+  --muted:#605875;      /* texto de apoio, legendas */
+  --rule:#aba9b3;       /* linhas e bordas */
+  --violet:#642da4; --violet-soft:rgba(100,45,164,.14); --violet-bg:rgba(100,45,164,.12);   /* a cor de destaque */
+  --orange:#993700; --orange-bg:rgba(153,55,0,.10);
+  --ok:#2F7A4E;   --ok-bg:rgba(47,122,78,.10);      /* estado: vivo, feito */
+  --warn:#C9A21F; --warn-bg:rgba(201,162,31,.13);   /* estado: em análise, fazendo */
+  --erro:#A32B1C; --erro-bg:rgba(163,43,28,.10);
+  --info:#2C4A8A; --info-bg:rgba(44,74,138,.10);    /* estado: manutenção, aberta */
+  --cinza:#8a8794; --cinza-bg:rgba(138,135,148,.12);
+  --mono:"Share Tech Mono","IBM Plex Mono","Cascadia Mono",Consolas,monospace;   /* a fonte de tudo */
+  /* o "clay" (o relevo dos cards): fundo, luz de cima e sombra de baixo */
+  --clay:#f4ebe2; --luz:rgba(255,255,255,.8); --sombra:rgba(120,95,80,.32);
+}
+
+/* ===== noite ===== */
+html[data-theme="night"]{
+  --paper:#22202a; --card:#15121d; --ink:#e9e6f1; --body:#d2cedf; --muted:#b6b0c8;
+  --rule:#6f6683;
+  --violet:#b57bff; --violet-soft:rgba(181,123,255,.14); --violet-bg:rgba(181,123,255,.14);
+  --orange:#ff8a5c; --orange-bg:rgba(255,138,92,.12);
+  --ok:#7BE0A3;   --ok-bg:rgba(123,224,163,.12);
+  --warn:#F2D24A; --warn-bg:rgba(242,210,74,.12);
+  --erro:#FF7A6B; --erro-bg:rgba(255,122,107,.12);
+  --info:#8AB4FF; --info-bg:rgba(138,180,255,.12);
+  --cinza:#9c97a8; --cinza-bg:rgba(156,151,168,.12);
+  --clay:#2b2836; --luz:rgba(255,255,255,.07); --sombra:rgba(0,0,0,.55);
+}
+
+/* Além das variáveis, dá pra escrever qualquer regra CSS aqui (ela vem depois do padrão, então vence).
+   Ex.: nav{border-right:2px solid var(--violet)} */

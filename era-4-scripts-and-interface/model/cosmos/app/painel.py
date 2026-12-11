@@ -51,6 +51,28 @@ def ler_tudo():
     return {"raiz": RAIZ, "galaxies": out}
 
 
+def config_app():
+    """O app\\painel.json (opcional). Sem ele, ou com erro de leitura, volta {} e o painel fica como sempre.
+    Chaves conhecidas: "styles" (o caminho, relativo à app, do .css de entrada do tema; ele importa o resto)."""
+    try:
+        with open(os.path.join(AQUI, "painel.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def estilo():
+    """O "styles" do painel.json, validado: um .css que existe dentro da app. Qualquer outra coisa → "" (tema padrão)."""
+    s = config_app().get("styles")
+    if not isinstance(s, str) or not s.lower().endswith(".css"):
+        return ""
+    alvo = os.path.abspath(os.path.join(AQUI, s))
+    if not (os.path.normcase(alvo).startswith(os.path.normcase(AQUI) + os.sep) and os.path.isfile(alvo)):
+        return ""
+    return os.path.relpath(alvo, AQUI).replace("\\", "/")
+
+
 def dentro_da_raiz(alvo):
     return os.path.normcase(alvo).startswith(os.path.normcase(RAIZ) + os.sep)
 
@@ -77,6 +99,10 @@ class Api:
             with open(alvo, "rb") as f:
                 return f"data:{tipos[ext]};base64," + base64.b64encode(f.read()).decode()
         return ""
+
+    def estilo(self):
+        """O CSS do tema escolhido no app\\painel.json ("" = o tema padrão, o de dentro do painel.html)."""
+        return estilo()
 
     def dados(self):
         try:
