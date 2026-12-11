@@ -123,6 +123,9 @@ if __name__ == "__main__":
         except Exception:
             pass
 
+    if DEV:
+        webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False   # o inspetor só abre no F12, não junto com a janela
+
     def vigiar(janela):
         """Modo dev: olha a data de modificação dos arquivos da app e recarrega a janela quando algum muda."""
         import time
