@@ -127,4 +127,4 @@ Left as literals on purpose: line-height, letter-spacing, z-index, opacity, tiny
 | `6ead92f` | CSS out of `painel.html` into `temas/default`; `styles` as a list |
 | `0fe0a61` | galaxy menus and the local page server |
 | `7b3217f` | this changelog |
-| *(next)* | local pages inherit the cosmos theme (`/_app/` route, day/night), leak test |
+| `fe1f441` | local pages inherit the cosmos theme (`/_app/` route, day/night), leak test |
