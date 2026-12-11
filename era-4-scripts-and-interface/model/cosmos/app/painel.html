@@ -47,6 +47,12 @@
       <p class="sub">Cada thinker se descreve sozinho: quem ele é vem do cabeçalho do CLAUDE.md do módulo (escrito uma vez);<br>as habilidades, os itens, as conquistas e a frase viva o app calcula das pastas e do log.</p>
       <div class="fichas" id="fichas"></div>
     </section>
+
+    <!-- v0.8: o encaixe dos menus da galaxy (o painel.json dela). A app não sabe o que é: só mostra a página. -->
+    <section class="view" id="view-extra">
+      <iframe class="extra" id="extra" title="página da galaxy"></iframe>
+      <p class="vazio" id="extra-vazio" hidden></p>
+    </section>
   </main>
 </div>
 <script>
@@ -125,13 +131,49 @@ function desenhar(){
       };
       gals.appendChild(it);
     }
+    // v0.8: os menus que a galaxy acrescenta (painel.json dela), embaixo dos três de sempre
+    for (const m of (g.menus || [])){
+      const it = document.createElement("button"); it.type = "button";
+      it.className = "item extra-item" + (g.galaxy===galAtiva && view==="extra:"+m.id ? " ativa" : "");
+      it.innerHTML = `${esc(m.icon)} ${esc(m.label)}`;
+      if (m.tooltip) it.title = m.tooltip;
+      it.onclick = () => {
+        if (g.galaxy !== galAtiva){ galAtiva = g.galaxy; filtro = "todos"; fTipo = "todos"; fOrig = "todos"; fQuem = "todos"; fPlat = "todos"; }
+        view = "extra:" + m.id; try { localStorage.setItem("cosmos-aba", view); } catch(e) {} desenhar();
+      };
+      gals.appendChild(it);
+    }
+    if ((g.menus_avisos || []).length){
+      const av = document.createElement("div"); av.className = "item extra-aviso";
+      av.textContent = `⚠ painel.json: ${g.menus_avisos.length} item(ns) ignorado(s)`;
+      av.title = g.menus_avisos.join("\n");
+      gals.appendChild(av);
+    }
   }
   const g = DADOS.galaxies.find(x => x.galaxy===galAtiva);
+  // v0.8: a vista pode ser um menu da galaxy ("extra:<id>"); se o menu sumiu do painel.json, volta pra missions
+  const menuAtual = view.startsWith("extra:") ? ((g && g.menus) || []).find(m => "extra:"+m.id === view) : null;
+  if (view.startsWith("extra:") && !menuAtual) view = "missions";
   const vistaAtual = VISTAS.find(v => v.k===view) || VISTAS[0];
-  document.getElementById("trilha").textContent = "cosmos › " + (galAtiva||"").replace("galaxy_","") + " › " + vistaAtual.rot;
+  document.getElementById("trilha").textContent = "cosmos › " + (galAtiva||"").replace("galaxy_","") + " › " + (menuAtual ? menuAtual.label : vistaAtual.rot);
   document.getElementById("gerado").textContent = "lido em " + (g ? g.gerado.slice(8,10)+"/"+g.gerado.slice(5,7)+" "+g.gerado.slice(11) : "—");
-  for (const v of document.querySelectorAll(".view")) v.classList.toggle("ativa", v.id==="view-"+view);
+  for (const v of document.querySelectorAll(".view")) v.classList.toggle("ativa", v.id === (menuAtual ? "view-extra" : "view-"+view));
+  desenharExtra(menuAtual);
   desenharMissions(g); desenharPendencias(g); desenharFichas(g);
+}
+
+// v0.8: mostra a página do menu da galaxy no quadro (só troca o endereço quando muda, pra não recarregar à toa)
+function desenharExtra(m){
+  const quadro = document.getElementById("extra"), vazio = document.getElementById("extra-vazio");
+  if (!m){ if (quadro.getAttribute("src")) quadro.removeAttribute("src"); return; }
+  if (!m.url){
+    quadro.hidden = true; vazio.hidden = false;
+    vazio.textContent = "esta página só abre na janela do painel (o mini-servidor das galaxies não roda fora dela).";
+    return;
+  }
+  quadro.hidden = false; vazio.hidden = true;
+  if (quadro.getAttribute("src") !== m.url) quadro.setAttribute("src", m.url);
+  quadro.title = m.label;
 }
 
 const tempo = n => n == null ? "—" : n < 1 ? "hoje" : n === 1 ? "1 dia" : n + " dias";

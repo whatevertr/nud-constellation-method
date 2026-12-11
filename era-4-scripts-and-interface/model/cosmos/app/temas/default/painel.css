@@ -203,3 +203,7 @@ button.btn.ic:active{box-shadow:var(--inset-pressed) !important}
 .item-c.ok{opacity:1;color:var(--ink)}
 /* v0.7: caixa aberta sem a linha entre o título e o conteúdo (seamless, igual às missions) */
 .caixa[open] > summary{border-bottom:none !important}
+/* ===== v0.8 · 11/12/2026: o encaixe dos menus da galaxy (o quadro onde a página dela aparece) ===== */
+#view-extra.ativa{display:flex;flex-direction:column;height:calc(100vh - var(--spacing-5) - var(--spacing-5))}
+.extra{flex:1;width:100%;min-height:0;border:none;border-radius:var(--radius-card);background:var(--card);box-shadow:var(--elevation-card)}
+.extra-aviso{color:var(--warn);font-size:var(--font-caption);cursor:help}

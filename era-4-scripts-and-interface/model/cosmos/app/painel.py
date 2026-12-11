@@ -17,10 +17,15 @@ Editar o painel vendo o resultado (inspetor no F12 e recarga sozinha ao salvar u
   "<o seu python>" "<cosmos>\\app\\painel.py" --dev
 """
 import base64
+import http.server
 import importlib.util
 import json
+import mimetypes
 import os
+import re
 import sys
+import threading
+import urllib.parse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)   # <cosmos>\app\ -> <cosmos>
@@ -50,7 +55,133 @@ def ler_tudo():
             out.append(leitor_de(g).dados_json(g))
         except Exception as erro:   # uma galaxy com problema não derruba o painel
             out.append({"galaxy": os.path.basename(g), "erro": str(erro), "projetos": [], "fichas": [], "pendencias": []})
+        menus, avisos = menus_da_galaxy(g)   # v0.8: os menus que a galaxy acrescenta (o painel.json dela)
+        if any("local" in m for m in menus):
+            subir_paginas()
+        out[-1]["menus"] = [menu_para_tela(g, m) for m in menus]
+        out[-1]["menus_avisos"] = avisos
     return {"raiz": RAIZ, "galaxies": out}
+
+
+# ===== v0.8 · menus da galaxy =====
+# Cada galaxy pode ter um painel.json na raiz dela com "menus": a app não sabe o que eles são, só mostra.
+# Contrato de cada item (inglês, como o JSON):
+#   id       obrigatório, único na galaxy: letras minúsculas, números, - e _
+#   label    obrigatório, o texto do menu
+#   src      obrigatório: http(s)://… (uma página de um servidor) OU um .html relativo à raiz da galaxy (uma página dela)
+#   icon     opcional, um caractere (padrão "•")
+#   tooltip  opcional, o texto ao passar o mouse
+# Página local: servida por um mini-servidor só de leitura, preso a 127.0.0.1, que entrega só a pasta onde a página mora.
+# Sem nenhuma página local em nenhuma galaxy, o mini-servidor nem sobe.
+ID_MENU = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def config_galaxy(galaxy):
+    """O painel.json da galaxy (opcional). Sem ele, ou com erro de leitura, volta {}."""
+    try:
+        with open(os.path.join(galaxy, "painel.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def dentro_de(base, alvo):
+    return os.path.normcase(alvo).startswith(os.path.normcase(base) + os.sep)
+
+
+def menus_da_galaxy(galaxy):
+    """Os menus do painel.json da galaxy, validados. Item com problema fica de fora e vira um aviso (o painel não quebra)."""
+    itens = config_galaxy(galaxy).get("menus")
+    if itens is None:
+        return [], []
+    if not isinstance(itens, list):
+        return [], ['painel.json: "menus" tem que ser uma lista']
+    menus, avisos, vistos = [], [], set()
+    for i, m in enumerate(itens):
+        nome = f"menus[{i}]"
+        if not isinstance(m, dict):
+            avisos.append(f"{nome}: não é um objeto"); continue
+        mid, label, src = m.get("id"), m.get("label"), m.get("src")
+        if not (isinstance(mid, str) and ID_MENU.match(mid)):
+            avisos.append(f"{nome}: id faltando ou fora do padrão (minúsculas, números, - e _)"); continue
+        if mid in vistos:
+            avisos.append(f"{nome}: id repetido ({mid})"); continue
+        if not (isinstance(label, str) and label.strip()):
+            avisos.append(f"{mid}: label faltando"); continue
+        if not (isinstance(src, str) and src.strip()):
+            avisos.append(f"{mid}: src faltando"); continue
+        icon, tooltip = m.get("icon"), m.get("tooltip")
+        item = {"id": mid, "label": label.strip(),
+                "icon": icon.strip() if isinstance(icon, str) and icon.strip() else "•",
+                "tooltip": tooltip if isinstance(tooltip, str) else ""}
+        if re.match(r"^https?://", src.strip(), re.I):
+            item["url"] = src.strip()
+        else:
+            alvo = os.path.abspath(os.path.join(galaxy, src.strip()))
+            if not (dentro_de(galaxy, alvo) and os.path.isfile(alvo) and alvo.lower().endswith((".html", ".htm"))):
+                avisos.append(f"{mid}: src não é um .html que existe dentro da galaxy ({src})"); continue
+            item["local"] = alvo
+        vistos.add(mid)
+        menus.append(item)
+    return menus, avisos
+
+
+PAGINAS = {"servidor": None, "porta": None}
+_trava_paginas = threading.Lock()
+
+
+def menu_para_tela(galaxy, m):
+    """O que a tela recebe de um menu: sem o caminho do disco; a página local vira o endereço do mini-servidor."""
+    url = m.get("url")
+    if "local" in m:
+        url = (f"http://127.0.0.1:{PAGINAS['porta']}/{os.path.basename(galaxy)}/{m['id']}/{os.path.basename(m['local'])}"
+               if PAGINAS["porta"] else None)
+    return {"id": m["id"], "label": m["label"], "icon": m["icon"], "tooltip": m["tooltip"], "url": url}
+
+
+class Paginas(http.server.BaseHTTPRequestHandler):
+    """GET /<galaxy>/<id do menu>/<arquivo>: só arquivos da pasta onde mora a página daquele menu. Mais nada."""
+    def do_GET(self):
+        partes = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).lstrip("/").split("/", 2)
+        if len(partes) < 3 or not partes[0].startswith("galaxy_"):
+            return self.send_error(404)
+        galaxy = os.path.join(RAIZ, partes[0])
+        if not os.path.isdir(galaxy):
+            return self.send_error(404)
+        menu = next((m for m in menus_da_galaxy(galaxy)[0] if m["id"] == partes[1] and "local" in m), None)
+        if not menu:
+            return self.send_error(404)
+        base = os.path.dirname(menu["local"])
+        alvo = os.path.abspath(os.path.join(base, partes[2] or os.path.basename(menu["local"])))
+        if not (dentro_de(base, alvo) and os.path.isfile(alvo)):
+            return self.send_error(404)
+        with open(alvo, "rb") as f:
+            corpo = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(alvo)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def log_message(self, *args):
+        pass
+
+
+def subir_paginas():
+    """Sobe o mini-servidor das páginas das galaxies (uma vez só). No --json não sobe: lá ninguém abre página."""
+    if not JANELA["aberta"]:
+        return
+    with _trava_paginas:
+        if PAGINAS["servidor"]:
+            return
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Paginas)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        PAGINAS["servidor"], PAGINAS["porta"] = srv, srv.server_port
+
+
+JANELA = {"aberta": False}
 
 
 def config_app():
@@ -125,6 +256,7 @@ if __name__ == "__main__":
         print(json.dumps(ler_tudo(), ensure_ascii=False, indent=1))
         sys.exit(0)
     import webview
+    JANELA["aberta"] = True   # v0.8: só com a janela as páginas das galaxies ganham o mini-servidor
     ICONE = os.path.join(AQUI, "icone_cosmos.ico")
     # --dev: modo de quem edita o painel. Liga o inspetor (F12) e recarrega a janela sozinha
     # quando um .html, .css, .js ou .json da app muda. Sem --dev, nada disso roda.
@@ -160,11 +292,21 @@ if __name__ == "__main__":
         webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False   # o inspetor só abre no F12, não junto com a janela
 
     def vigiar(janela):
-        """Modo dev: olha a data de modificação dos arquivos da app e recarrega a janela quando algum muda."""
+        """Modo dev: olha a data de modificação dos arquivos da app (e, v0.8, do painel.json e das páginas
+        locais de cada galaxy) e recarrega a janela quando algum muda."""
         import time
+        def pastas():
+            ps = [AQUI]
+            for g in galaxies():
+                ps += sorted({os.path.dirname(m["local"]) for m in menus_da_galaxy(g)[0] if "local" in m})
+            return ps
         def fotografia():
             marcas = {}
-            for raiz, _, nomes in os.walk(AQUI):
+            for g in galaxies():
+                p = os.path.join(g, "painel.json")
+                if os.path.isfile(p):
+                    marcas[p] = os.path.getmtime(p)
+            for raiz, _, nomes in (x for pasta in pastas() for x in os.walk(pasta)):
                 for n in nomes:
                     if n.lower().endswith((".html", ".css", ".js", ".json")):
                         p = os.path.join(raiz, n)
