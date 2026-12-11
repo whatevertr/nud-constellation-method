@@ -11,6 +11,8 @@ Abrir:
   "<o seu python>" "<cosmos>\\app\\painel.py"          (no Windows, pythonw.exe abre sem a janela preta)
 Testar sem janela (imprime os dados):
   "<o seu python>" "<cosmos>\\app\\painel.py" --json
+Editar o painel vendo o resultado (inspetor no F12 e recarga sozinha ao salvar um .html/.css/.js/.json da app):
+  "<o seu python>" "<cosmos>\\app\\painel.py" --dev
 """
 import base64
 import importlib.util
@@ -91,7 +93,10 @@ if __name__ == "__main__":
         sys.exit(0)
     import webview
     ICONE = os.path.join(AQUI, "icone_cosmos.ico")
-    TITULO = "cosmos · painel"
+    # --dev: modo de quem edita o painel. Liga o inspetor (F12) e recarrega a janela sozinha
+    # quando um .html, .css, .js ou .json da app muda. Sem --dev, nada disso roda.
+    DEV = "--dev" in sys.argv
+    TITULO = "cosmos · painel" + (" (dev)" if DEV else "")
 
     # Windows: um ID próprio faz a barra de tarefas tratar o painel como app separado (não como o Python)
     try:
@@ -118,7 +123,37 @@ if __name__ == "__main__":
         except Exception:
             pass
 
+    def vigiar(janela):
+        """Modo dev: olha a data de modificação dos arquivos da app e recarrega a janela quando algum muda."""
+        import time
+        def fotografia():
+            marcas = {}
+            for raiz, _, nomes in os.walk(AQUI):
+                for n in nomes:
+                    if n.lower().endswith((".html", ".css", ".js", ".json")):
+                        p = os.path.join(raiz, n)
+                        try:
+                            marcas[p] = os.path.getmtime(p)
+                        except OSError:
+                            pass
+            return marcas
+        antes = fotografia()
+        while True:
+            time.sleep(0.5)
+            agora = fotografia()
+            if agora != antes:
+                antes = agora
+                try:
+                    janela.evaluate_js("location.reload()")
+                except Exception:
+                    pass
+
+    def ao_abrir(janela):
+        por_icone()
+        if DEV:
+            vigiar(janela)
+
     # zoomable: Ctrl + rodinha / Ctrl + e Ctrl - aumentam e diminuem a tela
-    webview.create_window(TITULO, os.path.join(AQUI, "painel.html"), js_api=Api(),
-                          width=1200, height=820, min_size=(720, 520), zoomable=True)
-    webview.start(por_icone, icon=ICONE)
+    janela = webview.create_window(TITULO, os.path.join(AQUI, "painel.html"), js_api=Api(),
+                                   width=1200, height=820, min_size=(720, 520), zoomable=True)
+    webview.start(ao_abrir, (janela,), icon=ICONE, debug=DEV)
