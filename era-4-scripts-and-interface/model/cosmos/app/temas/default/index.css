@@ -1,0 +1,11 @@
+/* temas/default/index.css · o tema padrão do painel do cosmos (o de entrada: importa os outros).
+   Os comentários de versão abaixo vieram do topo do <style> do painel.html, onde o CSS morava até a v0.8. */
+/* estilo-nud, via arredondada + farol (os tokens da marca NUD) */
+/* v0.3 · 04/10/2026: aba Pendências (kanban de tarefas das missions + pendências soltas dos módulos) */
+/* v0.4 · 10/10/2026: filtro "é minha", Calendário e Indicadores */
+/* v0.6 · 16/10/2026: o clay (a última camada do style) */
+/* v0.5 · 16/10/2026: lateral fixa, missions compactas em grade, fichas em tetris e recolhíveis, filtros recolhíveis, calendário em 5 semanas */
+/* v0.8 · 11/12/2026: tokens de forma (malhas de spacing, radius e font; sombras como receitas; bordas, layout e moedas) no tokens.css: 308 valores escritos direto passaram a usar token, tela idêntica (prova de pixel). O CSS saiu do painel.html e virou este tema, o default (index.css = tokens.css + painel.css). Sem "styles" no app\painel.json, é ele que carrega. · thinker_milena (Claude), com o Jack */
+
+@import "tokens.css";   /* as variáveis: cores (dia e noite) e os tokens de forma */
+@import "painel.css";   /* as regras, na mesma ordem de antes (o clay continua sendo a última camada) */
