@@ -1,0 +1,52 @@
+/* temas/default/tokens.css · as variáveis do tema padrão: as cores (dia e noite) e os tokens de forma (v0.8). */
+:root{
+  --paper:#e7dcd0; --card:#f4ebe2; --ink:#191128; --body:#423b55; --muted:#605875;
+  --rule:#aba9b3; --violet:#642da4; --violet-soft:rgba(100,45,164,.14); --orange:#993700;
+  --ok:#2F7A4E; --warn:#C9A21F; --erro:#A32B1C; --info:#2C4A8A; --cinza:#8a8794;
+  --ok-bg:rgba(47,122,78,.10); --warn-bg:rgba(201,162,31,.13); --info-bg:rgba(44,74,138,.10); --cinza-bg:rgba(138,135,148,.12);
+  --erro-bg:rgba(163,43,28,.10); --orange-bg:rgba(153,55,0,.10); --violet-bg:rgba(100,45,164,.12);
+  --mono:"Share Tech Mono","IBM Plex Mono","Cascadia Mono",Consolas,monospace;
+}
+html[data-theme="night"]{
+  --paper:#22202a; --card:#15121d; --ink:#e9e6f1; --body:#d2cedf; --muted:#b6b0c8;
+  --rule:#6f6683; --violet:#b57bff; --violet-soft:rgba(181,123,255,.14); --orange:#ff8a5c;
+  --ok:#7BE0A3; --warn:#F2D24A; --erro:#FF7A6B; --info:#8AB4FF; --cinza:#9c97a8;
+  --ok-bg:rgba(123,224,163,.12); --warn-bg:rgba(242,210,74,.12); --info-bg:rgba(138,180,255,.12); --cinza-bg:rgba(156,151,168,.12);
+  --erro-bg:rgba(255,122,107,.12); --orange-bg:rgba(255,138,92,.12); --violet-bg:rgba(181,123,255,.14);
+}
+/* ===== v0.8 · tokens de forma: malhas literais e receitas por função. O tema troca o valor, não a regra.
+   spacing: half 4px, 1 = 8px, depois de 8 em 8 · radius: de 4 em 4px · font: variantes de tipografia (h1…overline)
+   Valor que não cai na malha = calc(token ± ajuste), idêntico ao de antes. ===== */
+:root{
+  --spacing-half:4px; --spacing-1:8px; --spacing-2:16px; --spacing-3:24px; --spacing-4:32px; --spacing-5:40px; --spacing-6:48px;
+  --spacing-7:56px; --spacing-8:64px; --spacing-9:72px; --spacing-10:80px; --spacing-11:88px; --spacing-12:96px;
+  --spacing-13:104px; --spacing-14:112px; --spacing-15:120px; --spacing-16:128px;
+  --radius-1:4px; --radius-2:8px; --radius-3:12px; --radius-4:16px; --radius-5:20px; --radius-6:24px; --radius-pill:999px; --radius-circle:50%;
+  --radius-card:var(--radius-5); --radius-profile:calc(var(--radius-6) + 2px); --radius-column:var(--radius-6); --radius-task:var(--radius-4);
+  --radius-box:var(--radius-4); --radius-button:calc(var(--radius-3) + 2px); --radius-tile:calc(var(--radius-5) + 2px);
+  --radius-portrait:var(--radius-3); --radius-coin:var(--radius-1);
+  --font-h1:26px; --font-h2:22px; --font-h3:18px; --font-h4:16px; --font-subtitle1:15px; --font-subtitle2:14.5px;
+  --font-body1:14px; --font-body2:13px; --font-button:12px; --font-caption:11px; --font-overline:11.5px; --font-overline-sm:10.5px;
+  --icon-button:19px; --icon-portrait:30px;
+  --border-width:1px; --border-stripe:5px; --border-stripe-task:4px; --border-quote:3px;
+  --sidebar-width:230px; --card-min-width:300px; --profile-min-width:400px; --portrait-size:104px;
+  --button-round-size:46px; --button-ball-size:34px; --card-body-max-height:65vh; --kanban-offset:230px;
+  --elevation-card:8px 10px 20px var(--sombra),-6px -6px 14px var(--luz),inset 2px 2px 4px var(--luz),inset -3px -5px 9px var(--sombra);
+  --elevation-card-outer:8px 10px 20px var(--sombra),-6px -6px 14px var(--luz);
+  --elevation-task:4px 5px 10px var(--sombra),-3px -3px 7px var(--luz);
+  --elevation-button:4px 4px 9px var(--sombra),-3px -3px 7px var(--luz);
+  --elevation-sidebar:10px 0 22px var(--sombra),inset -1px 0 0 var(--luz);
+  --inset:inset 2px 2px 5px var(--sombra),inset -2px -2px 5px var(--luz);
+  --inset-pressed:inset 3px 3px 6px var(--sombra),inset -2px -2px 5px var(--luz);
+  --inset-soft:inset 2px 2px 4px var(--sombra),inset -2px -2px 4px var(--luz);
+  --inset-track:inset 2px 2px 5px var(--sombra),inset -2px -2px 4px var(--luz);
+  --inset-tray:inset 3px 3px 7px var(--sombra),inset -2px -2px 6px var(--luz);
+  --inset-min:inset 1px 1px 3px var(--sombra),inset -1px -1px 3px var(--luz);
+  --shadow-coin:1px 1px 2px rgba(0,0,0,.35);
+  --outline-mine:inset 0 0 0 1px var(--violet);
+  --level-bronze:#b8763f; --level-silver:#9a9ca6; --level-gold:#c99a1c; --level-diamond:#5fb8d6;
+  --coin-bronze:linear-gradient(90deg,#7a4a24,#c98447 40%,#f0b37a 55%,#8a5530);
+  --coin-silver:linear-gradient(90deg,#7f818a,#d9dbe2 40%,#ffffff 55%,#8f919a);
+  --coin-gold:linear-gradient(90deg,#94700f,#e2b93f 40%,#fff0a0 55%,#a07a16);
+  --coin-diamond:linear-gradient(90deg,#3f6f8f,#93e0f5 40%,#ffffff 55%,#7a6cd8);
+}
