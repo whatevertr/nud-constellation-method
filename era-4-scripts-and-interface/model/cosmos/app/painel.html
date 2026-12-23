@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cosmos · painel</title>
 <!-- v0.8 · 23/12/2026: o CSS saiu daqui e virou o tema temas\default (base de Jack, PR 13: só os temas e os tokens). -->
+<!-- v0.9 · 23/12/2026: modo terminal (visual do NUD-lab) -->
 <link rel="stylesheet" href="temas/default/index.css">
 </head>
 <body>
 <div class="app">
   <nav>
-    <div class="marca">[·] <b>cosmos</b> painel</div>
+    <div class="marca"><span class="marca__sub">// painel</span><span class="marca__nome"><span class="marca__col">[</span><span class="marca__pt">·</span><span class="marca__col">]</span> cosmos</span></div>
     <div id="gals"></div>
     <div class="rodape">
       <span class="meta" id="gerado">—</span>
@@ -34,7 +35,7 @@
     <section class="view" id="view-pendencias">
       <h1>Pendências</h1>
       <p class="sub">Tudo o que falta, num lugar só: as tarefas das missions e as pendências soltas dos módulos.<br>O tipo vem da tag (a lista da galaxy); a origem sai sozinha da pasta. Clique na origem pra abrir a pasta.</p>
-      <details class="caixa filtros-caixa" id="filtros-caixa"><summary><span class="seta">▸</span>filtros<span class="n ativos" id="filtros-ativos"></span></summary>
+      <details class="caixa filtros-caixa" id="filtros-caixa"><summary><span class="seta">▸</span><span class="etq">filtros</span><span class="n ativos" id="filtros-ativos"></span></summary>
         <div class="dentro">
         <div class="filtros" id="f-quem"></div>
         <div class="filtros" id="f-tipo"></div>
@@ -62,6 +63,8 @@ const COLS = [
   {k:"feita",   rot:"feita",   g:"●", c:"--ok",   ajuda:"fechadas (e as canceladas, riscadas)"}
 ];
 const SEM_TIPO = {rotulo:"sem tipo", cor:"--cinza"};
+// v0.9: a cor do texto de um status. O amarelo não se lê sobre o papel: o texto usa o tom escuro de aviso (Farol).
+const corTexto = c => c === "--warn" ? "--warn-ink" : c === "--ok" ? "--ok-ink" : c;
 const VISTAS = [{k:"missions", g:"◇", rot:"missions"}, {k:"pendencias", g:"▤", rot:"pendências"}, {k:"fichas", g:"✦", rot:"fichas"}];
 const SIGLA = {youtube:"YT", tiktok:"TT", instagram:"IG", itch:"itch"};
 // na célula, o texto sem o prefixo que repete a plataforma ("TikTok: Vênus" → "Vênus"); o texto inteiro fica no título
@@ -77,28 +80,27 @@ const estadoDe = p => p.tem_cabecalho ? (EST[(p.cabecalho.estado||"").toLowerCas
 const dataBR = s => s ? s.slice(8,10)+"/"+s.slice(5,7)+" "+s.slice(11,16) : "nenhum registro";
 const diaBR = s => s ? s.slice(8,10)+"/"+s.slice(5,7) : "";
 const abrirPasta = p => { if (window.pywebview && window.pywebview.api) window.pywebview.api.abrir_pasta(p); };
-// v0.7 (17/10): o porta-moedas das conquistas. Uma fileira por nível; o tubo tem o tamanho do nível
-// e cada conquista ganha é uma moeda em pé. Clicar abre a lista do que tem e do que falta.
+// v0.9 (23/12): as conquistas. Uma barra de 100% por nível, preenchida em tem/total do nível.
+// Clicar abre a lista do que tem e do que falta.
 const NIVEIS = [["bronze","bronze"],["prata","prata"],["ouro","ouro"],["diamante","diamante"]];
-function portaMoedas(f){
+function barrasConquistas(f){
   const todas = f.conquistas_todas || [];
   if (!todas.length) return "";
-  const tubos = NIVEIS.map(([nv, rot]) => {
+  const barras = NIVEIS.map(([nv, rot]) => {
     const doNivel = todas.filter(c => c.nivel === nv);
     if (!doNivel.length) return "";
     const tem = doNivel.filter(c => c.ok).length;
-    const moedas = doNivel.map((c, i) => `<i class="moeda${i < tem ? " cheia" : ""}"></i>`).join("");
-    return `<div class="tubo nv-${nv}"><span class="rot">${rot}</span><div class="trilho">${moedas}</div><span class="n">${tem}/${doNivel.length}</span></div>`;
+    return `<div class="nivel nv-${nv}"><span class="nivel__nome"><i class="marq" aria-hidden="true"></i>${rot}</span><div class="barra" aria-hidden="true"><i style="width:${100 * tem / doNivel.length}%"></i></div><span class="n">${tem}/${doNivel.length}</span></div>`;
   }).join("");
   const lista = NIVEIS.map(([nv, rot]) => {
     const doNivel = todas.filter(c => c.nivel === nv);
     if (!doNivel.length) return "";
-    return `<div class="lconq nv-${nv}"><span class="lrot">${rot}</span>${doNivel.map(c =>
+    return `<div class="lconq nv-${nv}"><span class="lrot"><i class="marq" aria-hidden="true"></i><span class="etq">${rot}</span></span>${doNivel.map(c =>
       `<span class="item-c${c.ok ? " ok" : ""}">${c.ok ? "●" : "○"} ${esc(c.nome)}</span>`).join("")}</div>`;
   }).join("");
   const total = todas.filter(c => c.ok).length;
-  return `<details class="caixa moedas"><summary><div class="moedas__topo"><span class="seta">▸</span>★ conquistas<span class="n">${total} de ${todas.length}</span></div>
-    <div class="porta" title="clique pra ver o que tem e o que falta">${tubos}</div></summary>
+  return `<details class="caixa conquistas"><summary><div class="conq__topo"><span class="seta">▸</span><span class="etq">★ conquistas</span><span class="n">${total} de ${todas.length}</span></div>
+    <div class="barras" title="clique pra ver o que tem e o que falta">${barras}</div></summary>
     <div class="dentro">${lista}</div></details>`;
 }
 
@@ -119,7 +121,7 @@ function desenhar(){
       const n = v.k==="missions" ? g.projetos.length : v.k==="fichas" ? (g.fichas||[]).length : faltam;
       const it = document.createElement("button"); it.type = "button";
       it.className = "item" + (g.galaxy===galAtiva && v.k===view ? " ativa" : "");
-      it.innerHTML = `${v.g} ${v.rot}<span class="n">${n}</span>`;
+      it.innerHTML = `${v.rot}<span class="pts"></span><span class="n">${n}</span>`;
       it.onclick = () => {
         if (g.galaxy !== galAtiva){ galAtiva = g.galaxy; filtro = "todos"; fTipo = "todos"; fOrig = "todos"; fQuem = "todos"; fPlat = "todos"; }
         view = v.k; try { localStorage.setItem("cosmos-aba", view); } catch(e) {} desenhar();
@@ -166,14 +168,14 @@ function desenharFichas(g){
         <div class="num"><b>${tempo(f.dias_era4)}</b><span>na Era 4</span></div>
         <div class="num"><b>${tempo(f.dias_vida)}</b><span>de vida</span></div>
       </div>
-      ${portaMoedas(f)}
-      ${(c.papel || c.cuida) ? `<details class="caixa sec"><summary><span class="seta">▸</span>papel</summary><div class="dentro f__sec">${c.papel ? `<p>${esc(c.papel)}</p>` : ""}${c.cuida ? `<p class="meta" style="margin-top:6px">cuida de: ${esc(c.cuida)}</p>` : ""}</div></details>` : ""}
-      <details class="caixa sec"><summary><span class="seta">▸</span>habilidades<span class="n">${f.skills.length} skills</span></summary><div class="dentro">${chips(f.skills, f.skills_proprias, "nenhuma ainda (a matrix desta galaxy está vazia)")}</div></details>
-      <details class="caixa sec"><summary><span class="seta">▸</span>inventário<span class="n">${f.itens.length + (f.conectores||[]).length} itens</span></summary><div class="dentro">${(f.itens.length || (f.conectores||[]).length)
+      ${barrasConquistas(f)}
+      ${(c.papel || c.cuida) ? `<details class="caixa sec"><summary><span class="seta">▸</span><span class="etq">papel</span></summary><div class="dentro f__sec">${c.papel ? `<p>${esc(c.papel)}</p>` : ""}${c.cuida ? `<p class="meta" style="margin-top:6px">cuida de: ${esc(c.cuida)}</p>` : ""}</div></details>` : ""}
+      <details class="caixa sec"><summary><span class="seta">▸</span><span class="etq">habilidades</span><span class="n">${f.skills.length} skills</span></summary><div class="dentro">${chips(f.skills, f.skills_proprias, "nenhuma ainda (a matrix desta galaxy está vazia)")}</div></details>
+      <details class="caixa sec"><summary><span class="seta">▸</span><span class="etq">inventário</span><span class="n">${f.itens.length + (f.conectores||[]).length} itens</span></summary><div class="dentro">${(f.itens.length || (f.conectores||[]).length)
         ? `<div class="chips">${f.itens.map(s => `<span class="chip">${esc(s)}</span>`).join("")}${(f.conectores||[]).map(s => `<span class="chip conector" title="conector (MCP)">⇄ ${esc(s)}</span>`).join("")}</div>`
         : `<p class="meta">nenhum</p>`}</div></details>
-      <details class="caixa sec"><summary><span class="seta">▸</span>missions<span class="n">${f.missions.length}</span></summary><div class="dentro">${chips(f.missions, [], "nenhuma no nome dele")}</div></details>
-      ${(f.permissoes||[]).length ? `<details class="caixa permissoes"><summary><span class="seta">▸</span>permissões<span class="n">${f.permissoes.filter(p=>p.lado==="allow").length} allow · ${f.permissoes.filter(p=>p.lado==="deny").length} deny</span></summary>
+      <details class="caixa sec"><summary><span class="seta">▸</span><span class="etq">missions</span><span class="n">${f.missions.length}</span></summary><div class="dentro">${chips(f.missions, [], "nenhuma no nome dele")}</div></details>
+      ${(f.permissoes||[]).length ? `<details class="caixa permissoes"><summary><span class="seta">▸</span><span class="etq">permissões</span><span class="n">${f.permissoes.filter(p=>p.lado==="allow").length} allow · ${f.permissoes.filter(p=>p.lado==="deny").length} deny</span></summary>
         <div class="dentro"><div class="chips">${f.permissoes.map(p =>
         `<span class="chip ${p.lado}${p.trava?"":" combinado"}" title="${p.trava?"trava: o sistema faz cumprir":"combinado: está no CLAUDE.md, o agente respeita por instrução"}">${p.lado}: ${esc(p.txt)}</span>`).join("")}</div>
         <p class="legenda-p">borda cheia = trava (o sistema faz cumprir) · borda tracejada = combinado (instrução no CLAUDE.md)</p></div></details>` : ""}
@@ -216,6 +218,7 @@ function desenharMissions(g){
     const el = document.createElement("details"); el.className = "pj";
     el.style.setProperty("--c", `var(${e.c})`);
     el.style.setProperty("--cbg", `var(${e.c}-bg)`);
+    el.style.setProperty("--ct", `var(${corTexto(e.c)})`);
     const tar = (p.abertas||[]).slice(0,4).map(t => `<li>${esc(t.txt)}${t.prazo?` <span class="meta">(prazo ${esc(diaBR(t.prazo))})</span>`:""}</li>`).join("");
     const pendLog = (p.depois_do_resumo >= 3 ? 1 : 0) + ((p.sem_registro || []).length ? 1 : 0);
     const nAb = (p.abertas || []).length;
@@ -263,7 +266,7 @@ function itensDe(g){
 }
 
 function pilulas(id, rotulo, opcoes, atual, mudar){
-  const fs = document.getElementById(id); fs.innerHTML = `<span class="rot">${rotulo}</span>`;
+  const fs = document.getElementById(id); fs.innerHTML = `<span class="rot etq">${rotulo}</span>`;
   for (const o of opcoes){
     const b = document.createElement("button"); b.type = "button"; b.className = "filtro" + (o.k===atual?" ativo":"");
     if (o.c) b.style.setProperty("--c", `var(${o.c})`);
@@ -303,16 +306,17 @@ function desenharPendencias(g){
     const daCol = lista.filter(t => col.k==="feita" ? (t.status==="feita" || t.status==="cancelada") : (t.status||"aberta")===col.k)
       .sort((a,b) => col.k==="feita" ? (b.data||"").localeCompare(a.data||"") : ((a.prazo||"9999")+(a.data||"")).localeCompare((b.prazo||"9999")+(b.data||"")));
     const el = document.createElement("div"); el.className = "col"; el.style.setProperty("--c", `var(${col.c})`);
-    let html = `<div class="col__faixa"></div><div class="col__head"><div><div class="col__t">${col.g} ${col.rot}</div><p class="col__ajuda">${col.ajuda}</p></div><div class="col__n">${daCol.length}</div></div><div class="cards">`;
+    el.style.setProperty("--ct", `var(${corTexto(col.c)})`);
+    let html = `<div class="col__faixa"></div><div class="col__head"><div><div class="col__t">${col.g} <span class="etq">${col.rot}</span></div><p class="col__ajuda">${col.ajuda}</p></div><div class="col__n">${daCol.length}</div></div><div class="cards">`;
     if (!daCol.length) html += `<p class="meta" style="padding:6px">nada aqui.</p>`;
     for (const k of [...Object.keys(tipos), "sem"]){
       const grupo = daCol.filter(t => t.tipo===k); if (!grupo.length) continue;
       const ti = info(k);
-      html += `<div class="gh" style="--c:var(${ti.cor})"><span>${esc(ti.rotulo)}</span><span>${grupo.length}</span></div>`;
+      html += `<div class="gh" style="--c:var(${ti.cor});--ct:var(${corTexto(ti.cor)})"><span class="etq">${esc(ti.rotulo)}</span><span>${grupo.length}</span></div>`;
       for (const t of grupo){
         const vencido = t.prazo && t.prazo < hoje && col.k!=="feita";
         const quando = col.k==="feita" ? `fechada ${diaBR(t.data)}` : (t.prazo ? `${vencido?"⚠ ":""}prazo ${diaBR(t.prazo)}` : "");
-        html += `<div class="c${t.status==="cancelada"?" cancelada":""}${daPessoa(t)?" e-minha":""}" style="--c:var(${ti.cor});--cbg:var(${ti.cor}-bg)">
+        html += `<div class="c${t.status==="cancelada"?" cancelada":""}${daPessoa(t)?" e-minha":""}" style="--c:var(${ti.cor});--cbg:var(${ti.cor}-bg);--ct:var(${corTexto(ti.cor)})">
           <div class="c__top"><span class="tag">${esc(ti.rotulo)}</span>${daPessoa(t) ? `<span class="minha" title="só depende de você">★ é minha</span>` : ""}
           <button class="orig" type="button" data-pasta="${esc(t.pasta)}" title="abrir a pasta">${t.solta ? (t.do_log ? "módulo · " : "solta · ")+esc(t.modulo) : esc(t.origem)} ↗</button>
           <span class="c__data${vencido?" vencido":""}">${quando}</span></div>

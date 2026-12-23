@@ -31,7 +31,7 @@ As imagens abaixo são do modelo, com os dados de exemplo que vêm com ele.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/app_fichas_noite.png">
-  <img alt="O painel, vista Fichas: a ficha do thinker de exemplo, com o retrato e o porta-moedas das conquistas" src="assets/app_fichas_dia.png">
+  <img alt="O painel, vista Fichas: a ficha do thinker de exemplo, com o retrato e as barras das conquistas" src="assets/app_fichas_dia.png">
 </picture>
 
 ## O que tem aqui

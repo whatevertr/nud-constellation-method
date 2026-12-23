@@ -14,3 +14,7 @@ Thumbs.db
 
 # --- termos sensíveis da varredura de segurança (local, nunca sobe) ---
 .seguranca-commit-termos
+
+# --- cache do Python (gerado ao rodar o painel; leva caminho do PC) ---
+__pycache__/
+*.pyc
